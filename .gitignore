@@ -118,3 +118,7 @@ _to_delete/
 /test_db.py
 /query_data.csv
 /navi-mcp-suite/
+
+# macOS / PyCharm
+.DS_Store
+.idea/
