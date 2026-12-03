@@ -67,19 +67,33 @@ def create_cpes_table():
 def create_recast_table():
     database = r"navi.db"
     recast_conn = new_db_connection(database)
+    # One row per Recast/Accept rule in Tenable VM.  'filter' holds the rule's raw filter json;
+    # 'plugin_id' and 'cves' are pulled out of the filter so rules can be joined to the vulns table.
     recast_table = """CREATE TABLE IF NOT EXISTS recast (
-                            recast_uuid PRIMARY KEY,
+                            rule_id text PRIMARY KEY,
                             rule_name text,
+                            description text,
                             resource_type text,
-                            expires_at text, 
-                            asset_uuid text,
+                            action text,
+                            severity text,
                             original_severity text,
-                            recasted_severity text,
-                            recast_status text,
-                            description text, 
-                            plugin_id text, 
+                            compliance_result text,
+                            comment text,
+                            false_positive text,
+                            filter text,
+                            plugin_id text,
                             cves text,
-                            recast_rule text);"""
+                            expires_at text,
+                            disabled text,
+                            disabled_reason text,
+                            disabled_at text,
+                            disabled_by text,
+                            created_by text,
+                            created_at text,
+                            updated_by text,
+                            updated_at text,
+                            last_processed_at text,
+                            container_id text);"""
     recast_conn.execute('pragma journal_mode=wal;')
     create_table(recast_conn, recast_table)
     recast_conn.close()
@@ -116,11 +130,37 @@ def create_vulns_table():
                             version text, 
                             description text,
                             OSes text,
-                            url text
+                            url text,
+                            severity_modification_type text,
+                            original_severity text,
+                            recast_reason text,
+                            recast_rule_uuid text
                             );"""
     vuln_conn.execute('pragma journal_mode=wal;')
     create_table(vuln_conn, vuln_table)
+    # Older navi.db files have a vulns table without the recast columns.  Add them in place so
+    # a normal sync fills them without a rebuild (existing rows keep NULL until re-synced).
+    add_missing_columns(vuln_conn, 'vulns', VULN_RECAST_COLUMNS)
     vuln_conn.close()
+
+
+# Recast / Accept state per finding, straight from the vulnerability export:
+#   severity_modification_type  NONE, RECASTED or ACCEPTED
+#   original_severity           the plugin's severity before a Recast rule (severity holds the new one)
+#   recast_reason               the comment on the rule that changed it
+#   recast_rule_uuid            the rule that changed it (joins to recast.rule_id)
+VULN_RECAST_COLUMNS = ("severity_modification_type", "original_severity", "recast_reason", "recast_rule_uuid")
+
+
+def add_missing_columns(conn, table, columns):
+    try:
+        have = {row[1] for row in conn.execute('PRAGMA table_info("{}")'.format(table))}
+        for column in columns:
+            if column not in have:
+                conn.execute('ALTER TABLE "{}" ADD COLUMN {} text'.format(table, column))
+        conn.commit()
+    except Exception as migration_error:
+        print("Couldn't add the recast columns to {}: {}".format(table, migration_error))
 
 
 def create_tone_findings_table():

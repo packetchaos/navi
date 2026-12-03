@@ -19,6 +19,8 @@ from typing import Optional, Dict, Tuple
 from .error_msg import error_msg
 from restfly import errors as resterrors
 from .tone_tag_helper import grab_tone_asset_list, tone_remove_tag
+from .recast_rules import (RESOURCE_TYPES, RECAST_ACTIONS, SEVERITIES, ORIGINAL_SEVERITIES, COMPLIANCE_RESULTS,
+                           build_named_conditions, create_recast_rule, update_recast_rule, delete_recast_rule)
 try:
     # this is only needed for an obscure component of navi.  navi push...
     import pexpect
@@ -1045,6 +1047,98 @@ def cancel(uuid, a, v):
         click.echo(vuln_response)
 
 
+@action.group(help="Create and Update Recast and Accept rules in Tenable Vulnerability Management")
+def recast():
+    pass
+
+
+@recast.command(help="Create a Recast or Accept rule.  Filter options are AND'ed together.")
+@click.option("--name", default=None, help="Rule Name; Tenable generates one if you leave it off")
+@click.option("--description", default="Created by navi", help="Rule Description")
+@click.option("--resource_type", required=True, type=click.Choice(RESOURCE_TYPES, case_sensitive=False),
+              help="The findings the rule targets")
+@click.option("--action", "recast_action", required=True, type=click.Choice(RECAST_ACTIONS, case_sensitive=False),
+              help="RECAST/ACCEPT for HOST and WEBAPP; CHANGE_RESULT/ACCEPT_RESULT for HOST_AUDIT")
+@click.option("--severity", default=None, type=click.Choice(SEVERITIES, case_sensitive=False),
+              help="New severity; required for RECAST.  Use NONE or leave it off for other actions")
+@click.option("--original_severity", default=None, type=click.Choice(ORIGINAL_SEVERITIES, case_sensitive=False),
+              help="Severity of the findings before the rule; RECAST and ACCEPT only")
+@click.option("--compliance_result", default=None, type=click.Choice(COMPLIANCE_RESULTS, case_sensitive=False),
+              help="New compliance result; required for CHANGE_RESULT")
+@click.option("--comment", default=None, help="Why this rule exists")
+@click.option("--false_positive", default=None, type=click.BOOL,
+              help="true/false - Flag the findings as a false positive for Tenable review")
+@click.option("--expires_at", default=None,
+              help="Expiration date: 2026-12-31 or 2026-12-31T17:00:00Z (UTC).  Leave off to never expire")
+@click.option("--plugin", multiple=True, help="Filter: Plugin ID.  Use more than once for multiple plugins")
+@click.option("--cve", multiple=True, help="Filter: CVE ID.  Use more than once for multiple CVEs")
+@click.option("--asset", multiple=True, help="Filter: Asset name.  Use more than once for multiple assets")
+@click.option("--ip", multiple=True, help="Filter: IPv4 address.  Use more than once for multiple IPs")
+@click.option("--port", default=None, type=click.INT, help="Filter: Port")
+@click.option("--audit_file", default=None, help="Filter: Audit file name - HOST_AUDIT only")
+@click.option("--audit_name", default=None, help="Filter: Audit check name - HOST_AUDIT only")
+@click.option("--filter_json", default=None,
+              help="Filter: raw recast filter json or a path to a json file. 'and' filters are combined "
+                   "with the options above")
+def create(name, description, resource_type, recast_action, severity, original_severity, compliance_result,
+           comment, false_positive, expires_at, plugin, cve, asset, ip, port, audit_file, audit_name, filter_json):
+
+    named_conditions = build_named_conditions(plugin, cve, asset, ip, port, audit_file, audit_name)
+
+    # Click 7.0 lower-cases case-insensitive choices; the API expects upper case
+    create_recast_rule(name, description, resource_type.upper(), recast_action.upper(),
+                       severity.upper() if severity else None,
+                       original_severity.upper() if original_severity else None,
+                       compliance_result.upper() if compliance_result else None,
+                       comment, false_positive, expires_at, named_conditions, filter_json)
+
+
+@recast.command(help="Update a Recast or Accept rule by Rule ID.  Only the options you use are changed; "
+                     "any filter option replaces the whole filter.")
+@click.argument("rule_id")
+@click.option("--name", default=None, help="New Rule Name")
+@click.option("--description", default=None, help="New Rule Description")
+@click.option("--action", "recast_action", default=None, type=click.Choice(RECAST_ACTIONS, case_sensitive=False),
+              help="RECAST/ACCEPT for HOST and WEBAPP; CHANGE_RESULT/ACCEPT_RESULT for HOST_AUDIT")
+@click.option("--severity", default=None, type=click.Choice(SEVERITIES, case_sensitive=False),
+              help="New severity; RECAST only")
+@click.option("--original_severity", default=None, type=click.Choice(ORIGINAL_SEVERITIES, case_sensitive=False),
+              help="Severity of the findings before the rule; RECAST and ACCEPT only")
+@click.option("--compliance_result", default=None, type=click.Choice(COMPLIANCE_RESULTS, case_sensitive=False),
+              help="New compliance result; CHANGE_RESULT only")
+@click.option("--comment", default=None, help="Why this rule exists")
+@click.option("--false_positive", default=None, type=click.BOOL,
+              help="true/false - Flag the findings as a false positive for Tenable review")
+@click.option("--expires_at", default=None, help="New expiration date: 2026-12-31 or 2026-12-31T17:00:00Z (UTC)")
+@click.option("-no_expiration", is_flag=True, help="Remove the expiration date so the rule never expires")
+@click.option("-disable", is_flag=True, help="Disable the rule")
+@click.option("-enable", is_flag=True, help="Enable the rule")
+@click.option("--disabled_reason", default=None, help="Why the rule is disabled; used with -disable")
+@click.option("--plugin", multiple=True, help="Filter: Plugin ID.  Use more than once for multiple plugins")
+@click.option("--cve", multiple=True, help="Filter: CVE ID.  Use more than once for multiple CVEs")
+@click.option("--asset", multiple=True, help="Filter: Asset name.  Use more than once for multiple assets")
+@click.option("--ip", multiple=True, help="Filter: IPv4 address.  Use more than once for multiple IPs")
+@click.option("--port", default=None, type=click.INT, help="Filter: Port")
+@click.option("--audit_file", default=None, help="Filter: Audit file name - HOST_AUDIT only")
+@click.option("--audit_name", default=None, help="Filter: Audit check name - HOST_AUDIT only")
+@click.option("--filter_json", default=None,
+              help="Filter: raw recast filter json or a path to a json file. 'and' filters are combined "
+                   "with the options above")
+def update(rule_id, name, description, recast_action, severity, original_severity, compliance_result, comment,
+           false_positive, expires_at, no_expiration, disable, enable, disabled_reason, plugin, cve, asset, ip,
+           port, audit_file, audit_name, filter_json):
+
+    named_conditions = build_named_conditions(plugin, cve, asset, ip, port, audit_file, audit_name)
+
+    update_recast_rule(rule_id, name, description,
+                       recast_action.upper() if recast_action else None,
+                       severity.upper() if severity else None,
+                       original_severity.upper() if original_severity else None,
+                       compliance_result.upper() if compliance_result else None,
+                       comment, false_positive, expires_at, no_expiration, named_conditions, filter_json,
+                       disable, enable, disabled_reason)
+
+
 @action.group(help="Delete objects from Tenable Vulnerability Management")
 def delete():
     pass
@@ -1203,6 +1297,13 @@ def network(nid):
         error_msg(e)
     except resterrors.ForbiddenError:
         click.echo("\nYou do not have access to this endpoint. Check with your Tenable VM Admin.\n")
+
+
+@delete.command("recast", help="Delete a Recast or Accept rule by Rule ID")
+@click.argument("rule_id")
+@click.option('-y', '--yes', is_flag=True, help="Skip the confirmation prompt")
+def recast_rule(rule_id, yes):
+    delete_recast_rule(rule_id, yes)
 
 
 @delete.command(help="Delete Tag Rules from your Action Plan")

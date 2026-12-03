@@ -9,20 +9,20 @@ with open(path.join(this_directory, 'README.md'), encoding='utf-8') as f:
 
 setup(
     name='navi-pro',
-    version="8.8.2",
+    version="8.8.4",
     description="A command-line interface to Tenable's Products",
     long_description=long_description,
     long_description_content_type='text/markdown',
     author="Casey Reid",
     author_email="itprofguru@gmail.com",
     url="https://github.com/packetchaos/Navi",
-    license="GNUv3",
+    license="MIT",
     keywords='tenable tenableVM navi tio, lumin, navi pro, tvm cli, tenable VM cli, automation, '
              'vulnerability management',
     packages=find_packages(exclude=['docs', 'tests']),
     classifiers=[
         "Programming Language :: Python :: 3",
-        "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+        "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
     install_requires=[

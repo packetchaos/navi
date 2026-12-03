@@ -352,26 +352,35 @@ def drop_tables(conn, table):
         pass
 
 
-"""
 def insert_recast(conn, recast):
     recast_sql = '''INSERT or REPLACE into recast(
-                            recast_uuid,
+                            rule_id,
                             rule_name,
+                            description,
                             resource_type,
-                            expires_at, 
-                            asset_uuid,
+                            action,
+                            severity,
                             original_severity,
-                            recasted_severity,
-                            recast_status,
-                            description, 
-                            plugin_id, 
+                            compliance_result,
+                            comment,
+                            false_positive,
+                            filter,
+                            plugin_id,
                             cves,
-                            recast_rule) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'''
+                            expires_at,
+                            disabled,
+                            disabled_reason,
+                            disabled_at,
+                            disabled_by,
+                            created_by,
+                            created_at,
+                            updated_by,
+                            updated_at,
+                            last_processed_at,
+                            container_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'''
     cur = conn.cursor()
     cur.execute('pragma journal_mode=wal;')
     cur.execute(recast_sql, recast)
-
-"""
 
 
 def insert_vulns(conn, vulns):
@@ -403,7 +412,11 @@ def insert_vulns(conn, vulns):
                             version, 
                             description, 
                             OSes,
-                            url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'''
+                            url,
+                            severity_modification_type,
+                            original_severity,
+                            recast_reason,
+                            recast_rule_uuid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'''
 
     cur = conn.cursor()
     cur.execute('pragma journal_mode=wal;')

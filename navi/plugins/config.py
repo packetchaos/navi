@@ -23,6 +23,7 @@ from restfly import errors as resterrors
 from .th_tone_vulns import tone_findings_export
 from .plugin_update import plugin_export
 from .route_rules import load_route_rules, route_for_plugin
+from .recast_rules import download_recast_rules
 
 tio = tenb_connection()
 
@@ -548,6 +549,12 @@ def grab_data_info():
         route_count = "Needs updating - run 'navi config update route' "
         click.echo("\nNo data in the epss table\n")
 
+    try:
+        recast_count = db_query("select count(*) from recast;")[0][0]
+    except (IndexError, TypeError):
+        recast_count = "Needs updating - run 'navi config update recast' "
+        click.echo("\nNo data in the recast table\n")
+
     click.echo("-" * 70)
     click.echo("-" * 70)
     click.echo(" " * 25 + "Database Stats")
@@ -569,6 +576,7 @@ def grab_data_info():
     click.echo("Unique Path Count: {}".format(path_count))
     click.echo("Total Path Count: {}".format(total_path))
     click.echo("Unique Route Count: {}".format(route_count))
+    click.echo("Recast Rule Count: {}".format(recast_count))
     click.echo("-" * 70)
     click.echo()
 
@@ -1586,6 +1594,11 @@ def plugins(size):
     plugin_export(size)
 
 
+@update.command(help="Download all Recast and Accept rules into the recast table")
+def recast():
+    download_recast_rules()
+
+
 @config.command(help="Parse the 3 software plugins and stuff the software into a table called software")
 def software():
     update_software()
@@ -1760,7 +1773,8 @@ def certificates():
     update_certificates()
 
 
-@update.command(help="Update Everything:Assets, Vulns, Audits, Agents, Fixed, EPSS, WAS, Software and Certs")
+@update.command(help="Update Everything:Assets, Vulns, Audits, Agents, Fixed, EPSS, WAS, Software, Certs "
+                     "and Recast rules")
 @click.option('--threads', default=10,
               help="Control the threads to speed up or slow down downloads - (1-20)")
 @click.option('--days', default=30, help="Limit the download to X # of days")
@@ -1775,7 +1789,8 @@ def certificates():
 @click.option("-apps", is_flag=True, help="Avoid updating the WAS tables")
 @click.option("-audits", is_flag=True, help="Avoid updating the compliance table")
 @click.option("-fixes", is_flag=True, help="Avoid updating the fixed table")
-def everything(threads, days, c, v, state, severity, apps, audits, fixes):
+@click.option("-recast", is_flag=True, help="Avoid updating the recast table")
+def everything(threads, days, c, v, state, severity, apps, audits, fixes, recast):
     import time
     start = time.time()
     click.echo("*" * 70)
@@ -1821,6 +1836,12 @@ def everything(threads, days, c, v, state, severity, apps, audits, fixes):
     click.echo("   Updating the Agent table with agent data from the Agent API endpoint")
     click.echo("-" * 70)
     download_agent_data()
+
+    if not recast:
+        click.echo("*" * 70)
+        click.echo("   Updating the Recast table with Recast and Accept rules from the Recast API")
+        click.echo("-" * 70)
+        download_recast_rules()
 
     click.echo("*" * 70)
     click.echo("Updating the EPSS table with EPSS data from EPSS downloadble CSV")

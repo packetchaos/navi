@@ -4,8 +4,11 @@ import click
 from queue import Queue
 from sqlite3 import Error
 from .api_wrapper import request_data
+from .dbconfig import create_vulns_table
 from .database import (new_db_connection, insert_vulns, insert_update_info,
                        get_last_update_id, db_query, insert_plugins, insert_cpes)
+
+SEVERITY_NAMES = {0: "info", 1: "low", 2: "medium", 3: "high", 4: "critical"}
 
 lock = threading.Lock()
 
@@ -269,6 +272,14 @@ def parse_data(chunk_data, chunk_number):
                     special_url = None
                     vuln_list.append(special_url)
 
+                # Recast / Accept state: was this finding's severity changed (RECASTED) or its
+                # risk accepted (ACCEPTED) by a rule?  'severity' above is the current severity;
+                # severity_default_id is the plugin's own one before a Recast rule.
+                vuln_list.append(str(vulns.get('severity_modification_type') or "NONE"))
+                vuln_list.append(SEVERITY_NAMES.get(vulns.get('severity_default_id'), " "))
+                vuln_list.append(str(vulns.get('recast_reason') or " "))
+                vuln_list.append(str(vulns.get('recast_rule_uuid') or " "))
+
                 try:
                     exploit_framework_canvas = vulns['plugin']['exploit_framework_canvas']
                     exploit_list.append(str(exploit_framework_canvas))
@@ -459,6 +470,10 @@ def vuln_export(days, ex_uuid, threads, category, value, state, severity, vpr_sc
     database = r"navi.db"
     drop_conn = new_db_connection(database)
     drop_conn.execute('pragma journal_mode=WAL;')
+
+    # Make sure the vulns table exists with every column this version writes: an older navi.db
+    # gets the recast columns added in place here, before any chunk is inserted.
+    create_vulns_table()
 
     # Set URLS for threading
     urls = []

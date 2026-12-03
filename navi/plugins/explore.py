@@ -10,6 +10,7 @@ import textwrap
 from .config import grab_data_info, display_routes, display_paths
 from .query_export import query_export
 from restfly import errors as resterrors
+from .recast_rules import display_recast_rules, display_recast_rule
 
 tio = tenb_connection()
 
@@ -768,6 +769,17 @@ def attributes():
 @info.command(help="Display current SLA")
 def sla():
     print_sla()
+
+
+@info.command(help="Display Recast and Accept rules live from Tenable VM; the first 50 by default")
+@click.option("--rule_id", default=None, help="Display the details of a specific Recast rule")
+@click.option("--limit", default=50, type=click.IntRange(1, 500),
+              help="How many rules to display (1-500); default is 50")
+def recast(rule_id, limit):
+    if rule_id:
+        display_recast_rule(rule_id)
+    else:
+        display_recast_rules(limit)
 
 
 def find_by_plugin(pid):

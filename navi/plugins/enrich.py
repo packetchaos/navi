@@ -292,41 +292,6 @@ def get_attribute_uuid(name):
 def attribute():
     pass
 
-'''
-@enrich.command(help="Create / Update / View Recast rules for 3rd party Data")
-@click.option("--name", default=None, help="Recast Rule Name")
-@click.option("--description", default="Created by navi", help="Recast Description")
-@click.option("--expires_at", default=None, help="Expiration Date for Rule to expire")
-@click.option("--new_severity", default="Low", help="New severity level")
-@click.option("--query", default=None, help="Query for recast rule")
-@click.option("--action", default=None, help="Recast")
-def recast(name, query, description, expires_at, new_severity, action):
-    create_recast_table()
-    start = time.time()
-    from .database import db_query_json_file
-    #query = "select finding_id, asset_uuid, plugin_id, severity, cves from vulns where plugin_name != 'kernel';"
-    recast_data = db_query(query)
-    database = r"/tmp/navi.db"
-    recast_conn = new_db_connection(database)
-    recast_conn.execute('pragma journal_mode=wal;')
-    recast_conn.execute('pragma synchronous=OFF')
-    query_time_end = time.time()
-    query_time = query_time_end - start
-    print(query_time)
-    with recast_conn:
-
-        for assets in recast_data:
-            recast_list = [assets[0], name, "HOST", expires_at, assets[1], assets[3], new_severity, action, description,
-                           assets[2], assets[4], query]
-            insert_recast(recast_conn, recast_list)
-
-    insert_time_end = time.time()
-    insert_time = insert_time_end - start
-    print(insert_time)
-
-    
-'''
-
 
 @enrich.command(help="Create a Tag Category/Value Pair")
 @click.option('--c', required=True, help="Create a Tag with the following Category name")
