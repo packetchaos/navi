@@ -259,6 +259,11 @@ def parse_data(page_info):
                         exploit_list.append(" ")
 
                     try:
+                        exploit_list.append(str(plug_info['attributes']['vuln_publication_date']))
+                    except KeyError:
+                        exploit_list.append(" ")
+
+                    try:
                         insert_plugins(plugin_conn, exploit_list)
                     except Error as e:
                         click.echo(e)

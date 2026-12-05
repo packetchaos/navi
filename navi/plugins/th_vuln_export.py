@@ -4,7 +4,7 @@ import click
 from queue import Queue
 from sqlite3 import Error
 from .api_wrapper import request_data
-from .dbconfig import create_vulns_table
+from .dbconfig import create_vulns_table, create_plugins_table
 from .database import (new_db_connection, insert_vulns, insert_update_info,
                        get_last_update_id, db_query, insert_plugins, insert_cpes)
 
@@ -419,6 +419,12 @@ def parse_data(chunk_data, chunk_number):
                 except KeyError:
                     exploit_list.append(" ")
 
+                try:
+                    vuln_pub_date = vulns['plugin']['vuln_publication_date']
+                    exploit_list.append(str(vuln_pub_date))
+                except KeyError:
+                    exploit_list.append(" ")
+
                 cpes_master_list.append(cpes)
                 vuln_master_list.append(vuln_list)
                 plugins_master_list.append(exploit_list)
@@ -474,6 +480,7 @@ def vuln_export(days, ex_uuid, threads, category, value, state, severity, vpr_sc
     # Make sure the vulns table exists with every column this version writes: an older navi.db
     # gets the recast columns added in place here, before any chunk is inserted.
     create_vulns_table()
+    create_plugins_table()  # creates the table or adds vuln_publication_date to an older one
 
     # Set URLS for threading
     urls = []

@@ -150,6 +150,8 @@ def create_vulns_table():
 #   recast_reason               the comment on the rule that changed it
 #   recast_rule_uuid            the rule that changed it (joins to recast.rule_id)
 VULN_RECAST_COLUMNS = ("severity_modification_type", "original_severity", "recast_reason", "recast_rule_uuid")
+# Columns added to the plugins table after release; migrated in place on older navi.db files.
+PLUGIN_ADDED_COLUMNS = ("vuln_publication_date",)
 
 
 def add_missing_columns(conn, table, columns):
@@ -160,7 +162,7 @@ def add_missing_columns(conn, table, columns):
                 conn.execute('ALTER TABLE "{}" ADD COLUMN {} text'.format(table, column))
         conn.commit()
     except Exception as migration_error:
-        print("Couldn't add the recast columns to {}: {}".format(table, migration_error))
+        print("Couldn't add the new columns to {}: {}".format(table, migration_error))
 
 
 def create_tone_findings_table():
@@ -295,9 +297,11 @@ def create_plugins_table():
                               upper_bound text,
                               vpr_updated text,
                               cpe text,
-                              url text);"""
+                              url text,
+                              vuln_publication_date text);"""
     plugin_conn.execute('pragma journal_mode=wal;')
     create_table(plugin_conn, plugins_table)
+    add_missing_columns(plugin_conn, "plugins", PLUGIN_ADDED_COLUMNS)
     plugin_conn.close()
 
 

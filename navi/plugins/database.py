@@ -631,7 +631,9 @@ def insert_vuln_paths(conn2, path_data):
 
 
 def insert_plugins(conn, exploit_data):
-    sql_plugins = '''INSERT OR IGNORE into plugins(
+    # Upsert: a plugin already in navi.db keeps its row, but its date columns are
+    # refreshed when Tenable sends a real value (blank/None never overwrites a date).
+    sql_plugins = '''INSERT into plugins(
                      plugin_id,
                      severity,
                      cves,
@@ -668,8 +670,13 @@ def insert_plugins(conn, exploit_data):
                      upper_bound,
                      vpr_updated,
                      cpe,
-                     url
-                     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'''
+                     url,
+                     vuln_publication_date
+                     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                     ON CONFLICT(plugin_id) DO UPDATE SET
+                     publication_date = COALESCE(NULLIF(NULLIF(TRIM(excluded.publication_date), ''), 'None'), publication_date),
+                     patch_publication_date = COALESCE(NULLIF(NULLIF(TRIM(excluded.patch_publication_date), ''), 'None'), patch_publication_date),
+                     vuln_publication_date = COALESCE(NULLIF(NULLIF(TRIM(excluded.vuln_publication_date), ''), 'None'), vuln_publication_date)'''
     exploit_cur = conn.cursor()
     exploit_cur.execute('pragma journal_mode=wal;')
     #exploit_cur.execute(sql_plugins, exploit_data)
