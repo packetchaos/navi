@@ -8,6 +8,7 @@ from email.mime.text import MIMEText
 from email.mime.base import MIMEBase
 from email import encoders
 from .database import new_db_connection
+from .key_store import load_resend_key, load_smtp, warn_once, KeyDecryptionError
 try:
     # this is only needed for the Resend email transport.  pip install resend
     import resend
@@ -85,15 +86,10 @@ def grab_resend_key(api_key=None):
         return os.environ.get("RESEND_API_KEY")
 
     try:
-        database = r"navi.db"
-        conn = new_db_connection(database)
-        with conn:
-            cur = conn.cursor()
-            cur.execute("SELECT api_key from resend;")
-            rows = cur.fetchall()
-
-            for row in rows:
-                return row[0]
+        # Decrypts the stored key (and encrypts a plaintext one from an older navi in place)
+        return load_resend_key()
+    except KeyDecryptionError as err:
+        warn_once(err)
     except Exception:
         # No resend table yet; that is fine - the caller falls back to SMTP
         pass
@@ -213,21 +209,10 @@ def send_report(to_email, subject, message, filename=None, api_key=None, from_em
 
 def grab_smtp_info():
     try:
-        # grab SMTP information
-        database = r"navi.db"
-        conn = new_db_connection(database)
-        with conn:
-            cur = conn.cursor()
-            cur.execute("SELECT * from smtp;")
-            rows = cur.fetchall()
-
-            for row in rows:
-                server = row[0]
-                port = row[1]
-                from_email = row[2]
-                password = row[3]
-
-                return server, port, from_email, password
+        # Decrypts the stored password (and encrypts a plaintext one from an older navi in place)
+        return load_smtp()
+    except KeyDecryptionError as err:
+        warn_once(err)
     except Exception:
         pass
 

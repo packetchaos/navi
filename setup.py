@@ -9,7 +9,7 @@ with open(path.join(this_directory, 'README.md'), encoding='utf-8') as f:
 
 setup(
     name='navi-pro',
-    version="8.8.4",
+    version="8.9.1",
     description="A command-line interface to Tenable's Products",
     long_description=long_description,
     long_description_content_type='text/markdown',
@@ -38,7 +38,8 @@ setup(
         'typing-extensions>=4.0.1',
         'pandas>=1.1.5',
         'numpy>=1.19.5',
-        'xlrd>=2.0.1'
+        'xlrd>=2.0.1',
+        'cryptography>=41.0.0'
     ],
     python_requires='>=3.9',
     extras_require={

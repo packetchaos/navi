@@ -46,11 +46,14 @@ COPY .. /app
 #   NAVI_WORKDIR         -> where navi.db and CSV exports live (mounted volume)
 #   NAVI_BIN             -> absolute path to the navi binary in the venv
 #   NAVI_MCP_ALLOW_WRITES-> 1 enables tagging/ACR/scan/delete tools (still need confirm=True per call)
+#   NAVI_KEY_FILE        -> key that encrypts the API keys stored in navi.db. Kept on the volume so
+#                           it survives --rm runs; mount a separate volume here to split it from navi.db.
 # NOTE: the MCP server lives inside the navi-mcp-suite/ subfolder of the navi repo.
 ENV NAVI_SKILL_DIR=/app/navi-mcp-suite/skills \
     NAVI_WORKDIR=/data \
     NAVI_BIN=/opt/venv/bin/navi \
-    NAVI_MCP_ALLOW_WRITES=1
+    NAVI_MCP_ALLOW_WRITES=1 \
+    NAVI_KEY_FILE=/data/.navi/navi.key
 
 # navi.db is created in the working directory — keep it on a mounted volume.
 WORKDIR /data

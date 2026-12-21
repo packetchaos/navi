@@ -1,1 +1,1 @@
-__version__: str = "navi-8.8.4"
+__version__: str = "navi-8.9.1"

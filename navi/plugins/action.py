@@ -13,6 +13,7 @@ from .dbconfig import (create_keys_table, create_diff_table, create_assets_table
                        create_cpes_table)
 from .database import new_db_connection, db_query
 from .api_wrapper import request_data, request_no_response, tenb_connection
+from .key_store import require_keys, store_keys, load_ssh, load_smtp, warn_once, KeyDecryptionError
 from .send_mail import send_attachment, send_report
 from collections import defaultdict
 from typing import Optional, Dict, Tuple
@@ -47,25 +48,7 @@ def action():
 
 
 def grab_keys():
-    database = r"navi.db"
-    conn = new_db_connection(database)
-    with conn:
-        cur = conn.cursor()
-        try:
-            cur.execute("SELECT * from keys;")
-        except Exception:
-            click.echo("\nYou don't have any API keys!  Please enter your keys\n")
-            exit()
-        rows = cur.fetchall()
-        if not rows:
-            click.echo("\nYou don't have any API keys!  Please enter your keys\n")
-            exit()
-        access_key = secret_key = None
-        for row in rows:
-            access_key = row[0]
-            secret_key = row[1]
-
-    return access_key, secret_key
+    return require_keys()
 
 
 def delete_table(tbl):
@@ -76,24 +59,16 @@ def delete_table(tbl):
 
 def grab_smtp():
     try:
-        # grab SMTP information
-        database = r"navi.db"
-        conn = new_db_connection(database)
-        with conn:
-            cur = conn.cursor()
-            cur.execute("SELECT * from smtp;")
-            rows = cur.fetchall()
-
-            for row in rows:
-
-                server = row[0]
-                port = row[1]
-                from_email = row[2]
-                password = row[3]
-
-            return server, port, from_email, password
-    except IndexError:
+        # Returns (server, port, from_email, password) with the password decrypted
+        smtp_info = load_smtp()
+    except KeyDecryptionError as err:
+        warn_once(err)
+        return None
+    except Exception:
+        smtp_info = None
+    if not smtp_info:
         click.echo("\nYou need to enter smtp information\n")
+    return smtp_info
 
 
 def send_command(shell, command, quick):
@@ -331,18 +306,12 @@ def log_result(log_path, action, host, result, detail):
 
 def grab_ssh_credentials():
     # Returns (username, password, key_file) or None.
-    # Tries the current 3-column schema first, then falls back to the older 2-column ssh
-    # table so navi.db files created before key auth still work without a re-config.
+    # load_ssh decrypts the stored values, reads the older 2-column ssh table too (navi.db
+    # files created before key auth), and encrypts plaintext rows from older navi in place.
     try:
-        rows = db_query("select username, password, key_file from ssh;")
-        if rows:
-            return rows[0][0], rows[0][1], rows[0][2]
-    except Exception:
-        pass
-    try:
-        rows = db_query("select username, password from ssh;")
-        if rows:
-            return rows[0][0], rows[0][1], None
+        return load_ssh()
+    except KeyDecryptionError as err:
+        warn_once(err)
     except Exception:
         pass
     return None
@@ -746,16 +715,8 @@ def rotate(userid, db):
         access_key = rotating_keys['accessKey']
         secret_key = rotating_keys['secretKey']
 
-        key_dict = (access_key, secret_key)
-        database = r"navi.db"
-        conn = new_db_connection(database)
-
-        with conn:
-            cur = conn.cursor()
-            # The old pair is dead the moment the API rotates it - don't leave it on disk.
-            cur.execute('DELETE from keys')
-            sql = '''INSERT or IGNORE into keys(access_key, secret_key) VALUES(?,?)'''
-            cur.execute(sql, key_dict)
+        # The old pair is dead the moment the API rotates it - store_keys replaces it.
+        store_keys(access_key, secret_key)
 
         click.echo("\nYour Keys have been rotated and are now enter into the navi.db\n")
 

@@ -3,6 +3,7 @@ import click
 from sqlite3 import Error
 from json import JSONDecodeError
 from .database import new_db_connection
+from .key_store import load_keys, require_keys, warn_once, KeyDecryptionError
 from tenable.io import TenableIO
 import time
 
@@ -12,35 +13,34 @@ REQUEST_TIMEOUT = (10, 300)
 
 
 def navi_version():
-    return "navi-8.8.4"
+    return "navi-8.9.1"
 
 
 def tenb_connection():
+    try:
+        keys = load_keys()
+    except KeyDecryptionError as err:
+        warn_once(err)
+        return None
+    except Error:
+        return None
+    if not keys:
+        return None
+    access_key, secret_key = keys
+
+    # Check for custom URL
     try:
         database = r"navi.db"
         conn = new_db_connection(database)
         with conn:
             cur = conn.cursor()
-            cur.execute("SELECT * from keys;")
-            rows = cur.fetchall()
-            for row in rows:
-                access_key = row[0]
-                secret_key = row[1]
-
-            # Check for custom URL
-            try:
-                cur.execute("SELECT * from url;")
-                url_rows = cur.fetchall()
-                url = url_rows[0][1]
-                tio = TenableIO(access_key, secret_key, url=url, vendor='Casey Reid',
-                                product='navi', build=navi_version())
-                return tio
-            except Error:
-                tio = TenableIO(access_key, secret_key, vendor='Casey Reid', product='navi', build=navi_version())
-                return tio
-
-    except Error:
-        pass
+            cur.execute("SELECT * from url;")
+            url_rows = cur.fetchall()
+        url = url_rows[0][1]
+        return TenableIO(access_key, secret_key, url=url, vendor='Casey Reid',
+                         product='navi', build=navi_version())
+    except (Error, IndexError):
+        return TenableIO(access_key, secret_key, vendor='Casey Reid', product='navi', build=navi_version())
 
 
 def grab_url():
@@ -58,22 +58,7 @@ def grab_url():
 
 
 def grab_headers():
-    database = r"navi.db"
-    conn = new_db_connection(database)
-    with conn:
-        cur = conn.cursor()
-        try:
-            cur.execute("SELECT * from keys;")
-        except Error:
-            click.echo("\nYou don't have any API keys!  Please enter your keys\n")
-            exit()
-        rows = cur.fetchall()
-        if not rows:
-            click.echo("\nYou don't have any API keys!  Please run 'navi config keys'\n")
-            exit()
-        for row in rows:
-            access_key = row[0]
-            secret_key = row[1]
+    access_key, secret_key = require_keys()
     return {'Content-type': 'application/json', 'user-agent': navi_version(),
             'X-ApiKeys': 'accessKey=' + access_key + ';secretKey=' + secret_key}
 
@@ -192,19 +177,7 @@ def request_data(method, url_mod, **kwargs):
 
 def request_xml(method, url_mod, **kwargs):
     def grab_xml_headers():
-        database = r"navi.db"
-        conn = new_db_connection(database)
-        with conn:
-            cur = conn.cursor()
-            try:
-                cur.execute("SELECT * from keys;")
-            except Error:
-                click.echo("\nYou don't have any API keys!  Please enter your keys\n")
-                exit()
-            rows = cur.fetchall()
-            for row in rows:
-                access_key = row[0]
-                secret_key = row[1]
+        access_key, secret_key = require_keys()
         return {'Content-type': 'text/xml', 'user-agent': navi_version(),
                 'X-ApiKeys': 'accessKey=' + access_key + ';secretKey=' + secret_key}
     # set the Base URL

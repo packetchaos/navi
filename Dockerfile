@@ -17,3 +17,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 EXPOSE 8000
 WORKDIR /usr/src/app
+
+# The API keys in navi.db are encrypted; keep the encryption key with the data so it
+# persists. Set NAVI_ENCRYPTION_KEY, or point this at a separate mount, to split them.
+ENV NAVI_KEY_FILE=/usr/src/app/.navi/navi.key

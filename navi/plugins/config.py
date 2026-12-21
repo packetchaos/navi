@@ -18,6 +18,8 @@ from .database import (new_db_connection, create_table, drop_tables, db_query, i
                        insert_certificates, insert_vuln_paths)
 from .fixed_export import calculate_sla, reset_sla, print_sla
 from .api_wrapper import request_data, tenb_connection, request_no_response, grab_url
+from .key_store import (store_keys, store_resend, store_ssh, store_smtp, rotate_master_key,
+                        KeyDecryptionError, DEFAULT_KEY_FILE)
 from .agent_to_db import download_agent_data
 from restfly import errors as resterrors
 from .th_tone_vulns import tone_findings_export
@@ -826,23 +828,49 @@ def keys(clear, access_key, secret_key):
                 access_key = getpass.getpass("Please provide your Access Key : ")
                 secret_key = getpass.getpass("Please provide your Secret Key : ")
 
-        key_dict = (access_key, secret_key)
-        database = r"navi.db"
-        conn = new_db_connection(database)
+        # "Reset" means reset: previous key pairs are removed rather than accumulating
+        # on disk. The keys are encrypted before they are written to navi.db.
+        store_keys(access_key, secret_key)
 
-        with conn:
-            cur = conn.cursor()
-            # "Reset" means reset: previous key pairs are removed rather than accumulating
-            # on disk (every reader used the last row anyway).
-            cur.execute('DELETE from keys')
-            sql = '''INSERT or IGNORE into keys(access_key, secret_key) VALUES(?,?)'''
-            cur.execute(sql, key_dict)
-
-        click.echo("\nYour keys were entered successfully")
+        click.echo("\nYour keys were entered successfully and are stored encrypted")
         click.echo("They will be sent to: {}\n".format(grab_url()))
     except Exception as E:
         click.echo("\nThe keys are obtained from TVm and are two strings. "
                    "If you continue to get this error delete the 'navi.db'\n{}\n".format(E))
+
+
+@config.command(name="rotate_master_key",
+                help="Re-encrypt every stored secret (API keys, Resend, SMTP, SSH) under a new master key")
+@click.option("-yes", "assume_yes", is_flag=True, help="Skip the confirmation prompt")
+def rotate_master_key_cmd(assume_yes):
+    import os
+    using_env = bool(os.environ.get("NAVI_ENCRYPTION_KEY"))
+    new_key = os.environ.get("NAVI_NEW_ENCRYPTION_KEY") or None
+
+    if not assume_yes:
+        click.confirm("\nRe-encrypt every secret in navi.db under a new master key?", abort=True)
+    try:
+        key, backup, count = rotate_master_key(new_key)
+    except KeyDecryptionError as err:
+        click.echo("\nNothing was changed: {}\n".format(err))
+        return
+    except Exception as err:
+        click.echo("\nNothing was changed - the re-encryption failed: {}\n".format(err))
+        return
+
+    click.echo("\n{} secret value(s) re-encrypted under the new master key.".format(count))
+    if using_env:
+        if new_key:
+            click.echo("Replace NAVI_ENCRYPTION_KEY with the value of NAVI_NEW_ENCRYPTION_KEY "
+                       "everywhere navi runs, before the next navi command.\n")
+        else:
+            click.echo("NAVI_ENCRYPTION_KEY is set, so the new key was not saved to a file. Put this "
+                       "key in NAVI_ENCRYPTION_KEY (and your secret manager) before the next navi "
+                       "command:\n\n    {}\n".format(key))
+    else:
+        click.echo("New key file: {}".format(os.environ.get("NAVI_KEY_FILE") or DEFAULT_KEY_FILE))
+        if backup:
+            click.echo("The old key was kept at {}. Delete it once navi works.\n".format(backup))
 
 
 @config.command(help="Optimize the Database for Large environments")
@@ -869,25 +897,9 @@ def smtp(server, port, email, password):
     if password == "":
         password = getpass.getpass("Enter your email password - : ")
     try:
-        database = r"navi.db"
-        conn = new_db_connection(database)
-        drop_tables(conn, 'smtp')
-
-        create_smtp_table = """CREATE TABLE IF NOT EXISTS smtp (
-                                server text,
-                                port text,
-                                email text, 
-                                password text 
-                                );"""
-        create_table(conn, create_smtp_table)
-
-        info = (server, port, email, password)
-
-        with conn:
-            sql = '''INSERT or IGNORE into smtp(server, port, email, password) VALUES(?,?,?,?)'''
-            cur = conn.cursor()
-            cur.execute(sql, info)
-        click.echo("\nYour smtp information was entered successfully\n\n")
+        # The password is encrypted (AES-256-GCM) before it is written to navi.db.
+        store_smtp(server, port, email, password)
+        click.echo("\nYour smtp information was entered successfully and the password is stored encrypted\n\n")
     except:
         click.echo("\nThere seems to be a db error. Check your inputs and try again or delete the navi.db\n\n")
 
@@ -908,23 +920,9 @@ def resend(from_email):
         from_email = "onboarding@resend.dev"
 
     try:
-        database = r"navi.db"
-        conn = new_db_connection(database)
-        drop_tables(conn, 'resend')
-
-        create_resend_table = """CREATE TABLE IF NOT EXISTS resend (
-                                api_key text,
-                                from_email text
-                                );"""
-        create_table(conn, create_resend_table)
-
-        info = (api_key, from_email)
-
-        with conn:
-            sql = '''INSERT or IGNORE into resend(api_key, from_email) VALUES(?,?)'''
-            cur = conn.cursor()
-            cur.execute(sql, info)
-        click.echo("\nYour Resend information was entered successfully - key: ****{} "
+        # The API key is encrypted (AES-256-GCM) before it is written to navi.db.
+        store_resend(api_key, from_email)
+        click.echo("\nYour Resend information was entered successfully and the key is stored encrypted - key: ****{} "
                    "sender: {}\n\n".format(str(api_key)[-4:], from_email))
     except:
         click.echo("\nThere seems to be a db error. Check your inputs and try again or delete the navi.db\n\n")
@@ -1000,25 +998,14 @@ def routes(file):
               help="Path to a private key file for key-based auth (leave blank to use the password)")
 def ssh(username, password, key_file):
     try:
-        database = r"navi.db"
-        conn = new_db_connection(database)
-        drop_tables(conn, 'ssh')
-
-        create_passwords_table()
-
-        # Store an empty key as NULL so push can treat 'no key' uniformly.
-        ssh_dict = (username, password, key_file if key_file else None)
-        conn = new_db_connection(database)
-
-        with conn:
-            sql = '''INSERT or IGNORE into ssh(username, password, key_file) VALUES(?,?,?)'''
-            cur = conn.cursor()
-            cur.execute(sql, ssh_dict)
+        # Store an empty key as NULL so push can treat 'no key' uniformly. The password and
+        # key path are encrypted (AES-256-GCM) before they are written to navi.db.
+        store_ssh(username, password, key_file if key_file else None)
 
         if key_file:
-            click.echo("\nYour SSH username, password and key path were entered successfully\n\n")
+            click.echo("\nYour SSH username, password and key path were entered successfully (stored encrypted)\n\n")
         else:
-            click.echo("\nYour SSH username and password were entered successfully\n\n")
+            click.echo("\nYour SSH username and password were entered successfully (stored encrypted)\n\n")
     except:
         click.echo("\nThere seems to be a db error. Check your inputs and try again or delete the navi.db\n\n")
 

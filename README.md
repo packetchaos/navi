@@ -20,7 +20,7 @@ Built on Tenable. Grounded in your data. Reproducible by design.
 navi turns your Tenable exposure data into something an AI agent — or an engineer at a
 terminal — can act on with confidence. It syncs Tenable Vulnerability Management, Tenable One,
 and Tenable WAS into a local, queryable database, exposes every capability as a real tool, and
-ships a pack of expert agents (**the Hounds**) that hunt specific classes of exposure. No
+powers **navi Ensemble**, a team of specialist agents that each find one class of exposure. No
 dashboards to click through, no data left on the table, and — crucially — nothing made up.
 
 ## Why "deterministic agentic"?
@@ -49,9 +49,10 @@ flowchart LR
     subgraph Agent side
       C[Claude / any MCP client] --> M[navi-mcp server]
       SK[Skills] -.guides.-> C
-      HO[The Hounds] -.playbooks.-> C
     end
     M -->|deterministic tool calls| N
+    EN[navi Ensemble] -->|read-only SQL| DB
+    EN -->|confirmed tag / ACR writes| N
 ```
 
 navi is four things that reinforce each other:
@@ -65,35 +66,55 @@ navi is four things that reinforce each other:
 - **The Skills.** Packaged best-practice playbooks that teach an agent *how to drive navi
   well* — the right selectors, the safe patterns, the gotchas — so the model orchestrates
   instead of improvises.
-- **The Hounds.** A pack of exposure-management agents, each trained on one kind of hunt —
-  known-exploited vulnerabilities, expiring certificates, attack paths, unsupported software,
-  and more — grounded in exact navi selectors rather than generic advice.
+- **navi Ensemble.** A team of 43 exposure-management specialists with a local web console.
+  Each one looks for one kind of exposure — known-exploited vulnerabilities, end-of-life
+  software, weak or expiring crypto, unowned assets, scan blind spots, shadow AI, IoT and OT
+  devices — using SQL and rules over `navi.db`, and writes tags and ACR back through navi only
+  after a preview and a confirmation.
 
-## The Hounds
+## navi Ensemble
 
-Each Hound is a focused exposure hunter with its own detection logic, tag scheme, and navi
-selectors. Run one by name, or **release the whole pack**.
+[navi Ensemble](https://github.com/packetchaos/ensemble) is the specialist-agent layer built on
+navi. It grew out of **The Hounds** proof of concept and is now a full product: findings are
+deterministic (the same `navi.db` gives the same answer, and every number opens the assets behind
+it), heavy results are cached on the server, and it is built for estates of about 150,000 assets
+and a 600 GB `navi.db`. A model is optional; it only turns plain-English requests into queries or
+plans you review, and never produces the findings.
 
-| Hound | Hunts for |
-|-------|-----------|
-| **Laelaps** | CISA KEV — known-exploited vulnerabilities |
-| **Certania** | Certificates — expiry, weak crypto, trust issues |
-| **Heimdall** | Post-quantum readiness |
-| **Fenrir** | Attack paths |
-| **Cerberus** | IoT / OT exposure |
-| **Pythia** | AI / ML inventory |
-| **Atlas** | Asset ownership and accountability |
-| **Mimir** | Software inventory |
-| **Charon** | End-of-life / unsupported software |
-| **Anubis** | ACR calibration |
-| **Chronos** | Scan health and coverage |
-| **Sirius** | Agent groups |
-| **Garmr** | Stale tag cleanup |
-| **Orthrus** | MITRE ATT&CK mapping |
-| **Argus** | Custom / homegrown apps |
-| **Argos** | Single-asset deep dive |
-| **Sphinx** | Environment overview ("On the Scent") |
-| **Covenant** | The AI Contract — guardrails for the pack |
+The specialists are grouped by mission. Nine "heroes" keep a codename; the rest go by their job.
+
+| Mission | Specialists |
+|---------|-------------|
+| Exploited Now | Laelaps · CISA KEV, Fenrir · Attack Paths, MITRE ATT&CK Map, Exposure Score |
+| Asset Truth | Linnaeus · Asset Classification, Charon · End of Life, Identity Inventory, Software Inventory, Custom App Discovery, Asset Dossier |
+| Coverage | Scan Health, Agent Group Sync |
+| Ownership & SLA | Ownership, Exposure Routes, SLA Tracker, Criticality Calibration, Notify & Report |
+| Crypto & Certificates | Certania · Certificates, Heimdall · Post-Quantum |
+| OT, IoT & Unmanaged | Argos · IoT Discovery |
+| AI Exposure | Pythia · AI Inventory |
+| Web Apps | Arachne · Web App Report, Web App Dossier |
+| Compliance | Compliance Overview, Compliance Drill-down, Audit Authoring |
+| Platform | Ensemble Report, Automation Station, Remote Remediation, Tag Removal, Alerts, Dashboard Builder, MCP Routing Reference |
+
+**Run the Ensemble** (formerly "release the hounds") runs every specialist in the background,
+reads only, and the **Ensemble Report** summarizes them all. To try it, point it at your synced
+database:
+
+```bash
+git clone https://github.com/packetchaos/ensemble && cd ensemble/navi-agents
+export NAVI_DB_PATH=/path/to/navi.db
+export NAVI_ALLOW_WRITES=0   # keep writes off until you're ready
+python3 run.py               # then open http://localhost:8000
+```
+
+**Coming from The Hounds?** Only the names changed. Agent ids, API routes, the `HOUNDS_*`
+environment variables, `hounds.config.json`, the `hounds_mcp.py` MCP server and Tenable tag
+categories are unchanged, so existing installs, scripts and dashboards keep working. Some names
+moved: Sphinx is now **Briefing**, Covenant is now **Standing Orders**, Argos now names IoT
+Discovery (the single-asset deep dive is **Asset Dossier**), and Cerberus, Atlas, Mimir, Anubis,
+Chronos, Sirius, Garmr, Orthrus and Argus go by their job names. The full list is in the
+Ensemble repo's
+[RENAME_REPORT.md](https://github.com/packetchaos/ensemble/blob/main/navi-agents/RENAME_REPORT.md).
 
 ## Quickstart (CLI)
 
@@ -171,13 +192,97 @@ docker run -d -p 8000:8000 -v navi-data:/data navi-mcp:latest
 
 | Variable | Purpose |
 |----------|---------|
-| `ANTHROPIC_API_KEY` | Powers the Claude-driven orchestration layer that runs the Hounds and natural-language workflows. |
+| `ANTHROPIC_API_KEY` | Powers the Claude-driven orchestration layer and navi Ensemble's natural-language features. |
 | `RESEND_API_KEY` | [Resend](https://resend.com) key for emailing reports without an SMTP server (see [RESEND_SETUP.md](RESEND_SETUP.md)). |
-| `HOUNDS_FROM` | Verified sender address for emailed reports. |
+| `HOUNDS_FROM` | Verified sender address for emailed reports (name kept from The Hounds so existing configs work). |
 
 > Tenable API keys are **not** environment variables at runtime — set them once into the mounted
 > volume with `navi config keys` (it prompts; `NAVI_ACCESS_KEY` / `NAVI_SECRET_KEY` are read only
 > by that one command) so they live in `navi.db`, never in the process environment or an image layer.
+
+### Security and encryption
+
+Every secret navi keeps in `navi.db` is encrypted at rest with **AES-256-GCM**:
+
+| Secret | Set with | Stored in |
+|--------|----------|-----------|
+| Tenable access and secret keys | `navi config keys` | `keys` table |
+| Resend API key | `navi config resend` | `resend` table |
+| SMTP mailbox password | `navi config smtp` | `smtp` table |
+| SSH service-account password and private key path | `navi config ssh` | `ssh` table |
+
+**How it works**
+
+- Each value gets a fresh random 12-byte nonce and is stored as `enc:v2:<base64>`. GCM's
+  authentication tag means a tampered value fails to decrypt instead of producing garbage.
+- Each value is bound to its table and column, so values can't be swapped between fields
+  (for example an SSH password pasted into the API key column) without decryption failing.
+- The AES-256 key is derived from a 32-byte master key with HKDF-SHA256. The master key is
+  never written to `navi.db`, so a copied, shared or backed-up database does not expose working
+  credentials. Values are decrypted only in memory, at the moment navi needs them.
+
+**Where the master key lives** (first match wins):
+
+| Source | When to use it |
+|--------|----------------|
+| `NAVI_ENCRYPTION_KEY` | A 32-byte key (urlsafe base64) in the environment, for CI or secret managers. Generate one with `python -c "import os,base64; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`. |
+| `NAVI_KEY_FILE` | Path to a key file. The Docker images set this to a file on the data volume. |
+| `~/.navi/navi.key` | Default. Created automatically (mode 600) the first time a secret is saved. |
+
+Treat the master key like a password: anyone with both it and `navi.db` can read the secrets.
+Back it up, keep it out of source control, and for Docker consider mounting it on a separate
+volume from `navi.db`. If it is lost, re-enter the secrets with `navi config keys`,
+`navi config resend`, `navi config smtp` and `navi config ssh`.
+
+**Changing the master key**
+
+`navi config rotate_master_key` re-encrypts every stored secret (Tenable keys, Resend, SMTP and
+SSH) under a new master key, so nothing has to be re-entered. It decrypts everything with the
+current key first and rewrites `navi.db` in a single transaction, so if any secret can't be
+decrypted, or anything fails, nothing is changed. Run it from the folder that holds your `navi.db`.
+
+1. **Back up the database**, so you can roll back: `cp navi.db navi.db.bak`
+2. **Run the command** that matches where your key lives:
+   - *Default key file (`~/.navi/navi.key`) or `NAVI_KEY_FILE`:*
+     ```bash
+     navi config rotate_master_key
+     ```
+     navi generates a new random key, writes it to the key file (mode 600), and keeps the old one
+     beside it as `navi.key.old`.
+   - *`NAVI_ENCRYPTION_KEY`:* navi can't change your environment, so supply the new key in
+     `NAVI_NEW_ENCRYPTION_KEY`, or leave it unset and navi prints a generated one:
+     ```bash
+     export NAVI_NEW_ENCRYPTION_KEY=$(python -c "import os,base64; print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+     navi config rotate_master_key
+     export NAVI_ENCRYPTION_KEY=$NAVI_NEW_ENCRYPTION_KEY && unset NAVI_NEW_ENCRYPTION_KEY
+     ```
+     Update your secret manager and every place navi runs with the new key before the next navi
+     command.
+3. **Check that it works.** `navi explore info status` should show your Tenable container.
+4. **Clean up** once everything works: `rm ~/.navi/navi.key.old navi.db.bak`. To roll back
+   instead, restore `navi.db.bak` and move `navi.key.old` back to `navi.key`.
+
+Add `-yes` to skip the confirmation prompt in scripts.
+
+If the current key is already lost, the command can't decrypt anything and stops. In that case,
+move the old key file aside and re-enter the secrets with `navi config keys`, `navi config resend`,
+`navi config smtp` and `navi config ssh`.
+
+*Docker:* the images keep the key at `/data/.navi/navi.key` on the data volume, so run the command
+inside the container (`docker exec -it <container> navi config rotate_master_key`) and the new key
+stays on the volume.
+
+Change the key if you think it, or a copy of `navi.db` together with it, has been exposed. In that
+case also rotate the secrets themselves (for example with `navi action rotate` for Tenable keys),
+since anyone holding the old key and database could already read them.
+
+**Upgrading from older versions.** Secrets saved by older navi versions (plaintext, or the
+earlier Fernet/AES-128 `enc:v1:` format) are still read, and are re-encrypted with AES-256-GCM in
+place the first time navi uses them. Existing key files keep working.
+
+**What is not covered.** `navi config ssh` stores the *path* to your private key, not the key
+itself, so protect the key file with a passphrase and `chmod 600`. `RESEND_API_KEY` and
+`NAVI_ENCRYPTION_KEY` set in the environment are read as-is and are never written to `navi.db`.
 
 ### The write-gate
 
@@ -206,7 +311,7 @@ use each part of navi so the model orchestrates expert workflows instead of gues
 | `navi-action` | Delete, rotate keys, encrypt, cancel exports |
 | `navi-mail` / `navi-remote-exec` | Emailing reports and remediation push (double-gated) |
 | `navi-troubleshooting` | Fixing sync errors, DB locks, empty results |
-| `the-hounds` | The playbook for the whole pack |
+| `the-hounds` | Playbook for the navi Ensemble specialists (skill name kept from The Hounds) |
 
 ## What navi works with
 
@@ -221,6 +326,7 @@ supported via URL configuration.
 - **[DeepWiki](https://deepwiki.com/packetchaos/navi)** — ask questions about the codebase
 - **[PUSH.md](PUSH.md)** — remote command & file execution over SSH
 - **[RESEND_SETUP.md](RESEND_SETUP.md)** — one-time email setup
+- **[navi Ensemble](https://github.com/packetchaos/ensemble)** — the specialist agents and console
 
 Troubleshooting (Docker memory, DB locks, key checks, scale tuning) now lives in the
 [Wiki](https://github.com/packetchaos/navi/wiki) so this page stays focused.
